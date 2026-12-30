@@ -13,7 +13,7 @@ MIL/
 ```
 
 第一次須保有原版 `DATA/`。之後可下載
-[僅含復刻工程的 ZIP](https://github.com/Tim-Tsai_ZNET/MIL/archive/refs/heads/mil-remake-only.zip)
+[僅含復刻工程的 ZIP](https://github.com/besttim93/MIL/archive/refs/heads/mil-remake-only.zip)
 （私人儲存庫需登入）；解壓後將 ZIP 裡最外層資料夾**內的內容**複製至
 既有 `MIL/remake/`，覆蓋同名檔案，不要覆蓋 `MIL/DATA/`。再重新建置。
 這個 ZIP 不包含原版遊戲資料和 SDL2 開發套件，單獨下載無法執行。

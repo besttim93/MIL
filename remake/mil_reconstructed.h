@@ -45,6 +45,10 @@ typedef struct {
 typedef struct {
     int x, y;
     unsigned direction, sprite_offset, script_offset;
+    int active_sequence;
+    int loop_flag;
+    int kind;
+    int behavior_param;
 } MilNpc;
 
 typedef enum {
@@ -70,6 +74,13 @@ typedef struct {
 } MilScene;
 
 typedef enum {
+    MIL_MOVE_OK,
+    MIL_MOVE_BLOCKED,
+    MIL_MOVE_UNIMPLEMENTED,
+    MIL_MOVE_INVALID
+} MilMoveResult;
+
+typedef enum {
     MIL_SCENE_NO_EVENT,
     MIL_SCENE_CHANGED,
     MIL_SCENE_UNIMPLEMENTED,
@@ -77,11 +88,9 @@ typedef enum {
 } MilSceneResult;
 
 typedef enum {
-    MIL_MOVE_OK,
-    MIL_MOVE_BLOCKED,
-    MIL_MOVE_UNIMPLEMENTED,
-    MIL_MOVE_INVALID
-} MilMoveResult;
+    MIL_STATE_MAP,
+    MIL_STATE_MENU
+} MilGameState;
 
 int mil_map_tile(const uint8_t *map, int x, int y);
 int mil_map_attribute(const uint8_t *attributes, int x, int y, MilAttribute *out);

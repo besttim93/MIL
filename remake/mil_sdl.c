@@ -449,6 +449,41 @@ static int advance_dialogue(SDL_Renderer *renderer, SceneAssets *assets)
     return 1;
 }
 
+static int render_menu(SDL_Renderer *renderer, const SceneAssets *assets)
+{
+    const SDL_Color *palette = assets->sprites_image.palette;
+    SDL_Rect background = {162, 32, 136, 136};
+    SDL_Rect border[] = {{160, 30, 140, 140}, {161, 31, 138, 138}, {162, 32, 136, 136}};
+    const int colors[] = {31, 28, 29};
+    static const int corners[][2] = {{160, 30}, {296, 30}, {160, 166}, {296, 166}};
+    static const uint8_t dots[4][4] = {
+        {10, 9, 9, 10}, {9, 8, 8, 9}, {9, 8, 8, 9}, {10, 9, 9, 10}
+    };
+
+    if (SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND) < 0 ||
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 192) < 0 ||
+        SDL_RenderFillRect(renderer, &background) < 0 ||
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) < 0)
+        return 0;
+    for (size_t i = 0; i < sizeof(border) / sizeof(border[0]); ++i) {
+        SDL_Color color = palette[colors[i]];
+        if (SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, 255) < 0 ||
+            SDL_RenderDrawRect(renderer, &border[i]) < 0)
+            return 0;
+    }
+    for (size_t c = 0; c < sizeof(corners) / sizeof(corners[0]); ++c) {
+        for (int y = 0; y < 4; ++y) {
+            for (int x = 0; x < 4; ++x) {
+                SDL_Color color = palette[dots[y][x]];
+                if (SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, 255) < 0 ||
+                    SDL_RenderDrawPoint(renderer, corners[c][0] + x, corners[c][1] + y) < 0)
+                    return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 static int render_dialogue(SDL_Renderer *renderer, const SceneAssets *assets)
 {
     const SDL_Color *palette = assets->sprites_image.palette;
@@ -482,8 +517,9 @@ static int render_dialogue(SDL_Renderer *renderer, const SceneAssets *assets)
             }
         }
     }
-    if (SDL_RenderCopy(renderer, assets->dialogue.texture, NULL, &text) < 0 ||
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) < 0)
+    if (assets->dialogue.texture && SDL_RenderCopy(renderer, assets->dialogue.texture, NULL, &text) < 0)
+        return 0;
+    if (SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) < 0)
         return 0;
     return 1;
 }
@@ -821,6 +857,7 @@ int main(int argc, char **argv)
     MilScene scene = {MIL_SCENE_OUTSIDE, {0, 0}, 0};
     MilWorld world = {58, 167};
     MilPlayerAnimation animation = {MIL_FACE_DOWN, 0, 0, 0};
+    MilGameState game_state = MIL_STATE_MAP;
     int running = 1, result = 1, smoke = 0;
 
     if (argc > 1 && strcmp(argv[1], "--smoke-test") == 0) {
@@ -1172,17 +1209,55 @@ int main(int argc, char **argv)
             if (event.type == SDL_QUIT) running = 0;
             if (event.type == SDL_KEYDOWN) {
                 if (assets->dialogue.texture && event.key.repeat) continue;
-                if (event.key.keysym.sym == SDLK_ESCAPE && !assets->dialogue.texture) running = 0;
-                else if (event.key.keysym.sym == SDLK_e && !event.key.repeat &&
-                         !assets->dialogue.texture)
-                    inspect_attribute(window, assets->attributes, &world);
-                else if (!handle_key(window, renderer, dir, &assets, &scene,
-                                     &world, &animation, event.key.keysym.sym))
-                    goto cleanup;
+                if (event.key.keysym.sym == SDLK_ESCAPE) {
+                    if (assets->dialogue.texture) {
+                        // close dialogue
+                    } else if (game_state == MIL_STATE_MENU) {
+                        game_state = MIL_STATE_MAP;
+                    } else {
+                        // In original game, Esc or Enter/Space opens main menu from map exploration
+                        game_state = MIL_STATE_MENU;
+                    }
+                } else if (false) {
+                    if (game_state == MIL_STATE_MAP) {
+                        if (event.key.keysym.sym == SDLK_e && !event.key.repeat &&
+                            !assets->dialogue.texture)
+                            inspect_attribute(window, assets->attributes, &world);
+                        else if (!handle_key(window, renderer, dir, &assets, &scene,
+                                             &world, &animation, event.key.keysym.sym))
+                            goto cleanup;
+                    }
+                }
+                if (!assets->dialogue.texture && game_state == MIL_STATE_MAP) {
+                    char title[256];
+                    const char *scene_name = "Unknown";
+                    switch (scene.id) {
+                    case MIL_SCENE_OUTSIDE: scene_name = "RPIC-02 (Outside)"; break;
+                    case MIL_SCENE_INTERIOR: scene_name = "RPIC-01 (Village)"; break;
+                    case MIL_SCENE_INTERIOR_04: scene_name = "RPIC-04 (Cave A)"; break;
+                    case MIL_SCENE_INTERIOR_05: scene_name = "RPIC-05 (Cave B)"; break;
+                    case MIL_SCENE_INTERIOR_06: scene_name = "RPIC-06 (Cave C)"; break;
+                    case MIL_SCENE_INTERIOR_36: scene_name = "RPIC-36 (Cave D)"; break;
+                    }
+                    snprintf(title, sizeof(title), "MIL prototype | pos=(%d,%d) scene=%d [%s]",
+                             world.x, world.y, (int)scene.id, scene_name);
+                    SDL_SetWindowTitle(window, title);
+                } else if (game_state == MIL_STATE_MENU) {
+                    SDL_SetWindowTitle(window, "MIL prototype | Main Menu [MIL_STATE_MENU]");
+                }
             }
         }
-        if (!render_scene(renderer, assets, &world, &animation, SDL_GetTicks(), 0))
-            goto cleanup;
+        if (game_state == MIL_STATE_MENU) {
+            SDL_SetRenderDrawColor(renderer, 20, 20, 40, 255);
+            SDL_RenderClear(renderer);
+            
+            // Draw original style menu box frame
+            render_menu(renderer, assets);
+        } else {
+            if (!render_scene(renderer, assets, &world, &animation, SDL_GetTicks(), 0))
+                goto cleanup;
+        }
+        SDL_RenderPresent(renderer);
         SDL_Delay(16);
     }
     result = 0;

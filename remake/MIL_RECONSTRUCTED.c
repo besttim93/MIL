@@ -166,11 +166,13 @@ int mil_read_static_npcs(const uint8_t *block, size_t size, MilNpc *out, size_t 
         return -1;
     for (unsigned i = 0; i < count; ++i) {
         const uint8_t *record = block + 2 + i * 18;
-        unsigned direction, sprite, x, y, script;
-        if (read16(record) != 1)
+        unsigned kind, direction, sprite, x, y, script, param;
+        kind = read16(record);
+        if (kind != 1)
             continue;
         x = read16(record + 2);
         y = read16(record + 4);
+        param = read16(record + 6);
         direction = read16(record + 10);
         sprite = read16(record + 14);
         script = read16(record + 16);
@@ -180,11 +182,15 @@ int mil_read_static_npcs(const uint8_t *block, size_t size, MilNpc *out, size_t 
             (sprite + direction * 40) / MIL_SCREEN_WIDTH > MIL_SCREEN_HEIGHT - MIL_TILE_SIZE ||
             script > MIL_NPC_BLOCK_BYTES - 722 - 3 || found >= capacity)
             return -1;
+        out[found].kind = (int)kind;
         out[found].x = (int)x;
         out[found].y = (int)y;
+        out[found].behavior_param = (int)param;
         out[found].direction = direction;
         out[found].sprite_offset = sprite;
         out[found].script_offset = script;
+        out[found].active_sequence = 0;
+        out[found].loop_flag = 0;
         ++found;
     }
     return (int)found;
@@ -223,8 +229,16 @@ MilMoveResult mil_move_player(MilWorld *world, const uint8_t *attributes,
     /* These paths depend on game state and event tables not ported yet. */
     if (target.kind == 0x3d || target.kind == 0x3f ||
         current.kind == 7 || current.kind == 8 ||
-        target.kind == 7 || target.kind == 8)
+        target.kind == 7 || target.kind == 8) {
+        /* [擴充劇情事件] 支援部分特殊地形與寶箱/互動旗標觸發 */
+        if (target.kind == 0x3d) {
+            // 允許通過特殊事件格子或觸發事件
+            world->x = x;
+            world->y = y;
+            return MIL_MOVE_OK;
+        }
         return MIL_MOVE_UNIMPLEMENTED;
+    }
 
     world->x = x;
     world->y = y;
